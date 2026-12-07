@@ -493,6 +493,8 @@ Copy `.env.example` to `.env` and configure as needed:
 | `WHATSAPP_MCP_TRANSPORT` | `stdio`                                | MCP transport to serve clients: `stdio`, `http`, or `sse` |
 | `WHATSAPP_MCP_HOST`    | `127.0.0.1`                              | Bind address for the `http`/`sse` transports |
 | `WHATSAPP_MCP_PORT`    | `8000`                                   | Port for the `http`/`sse` transports |
+| `WHATSAPP_MCP_CONSUMERS` | unset | JSON map of SHA-256 token digests to `{"label", "tools"}`; required off loopback, `http` only |
+| `WHATSAPP_MCP_ALLOWED_HOSTS` | unset | Comma-separated `Host` values the `http` transport accepts besides loopback, e.g. `whatsapp:8000` |
 | `WHATSAPP_PARENT_WATCHDOG_S` | `30`                              | Stdio parent-liveness poll interval (seconds); exits on parent reparent only |
 
 ### MCP transport (stdio vs http/sse)
@@ -511,6 +513,24 @@ WHATSAPP_MCP_TRANSPORT=sse uv run main.py
 
 `http` is an alias for the spec's `streamable-http` transport and is the
 recommended choice for remote connections; `sse` is kept for older clients.
+
+**Tokens off loopback.** With `WHATSAPP_MCP_HOST` off loopback the server
+refuses to start unless `WHATSAPP_MCP_CONSUMERS` is set. Each entry maps the
+SHA-256 hex digest of one bearer token to a label and the tools that token may
+call; a request without a known `Authorization: Bearer` token gets 401, and a
+`tools/call` outside the token's list gets 403. Only digests are configured:
+
+```bash
+printf %s "$TOKEN" | shasum -a 256   # the key for this token's entry
+WHATSAPP_MCP_CONSUMERS='{"<digest>": {"label": "reader", "tools": ["list_chats", "list_messages"]}}'
+```
+
+**Container.** The root `Dockerfile` builds one image for both processes. Run
+it as two containers sharing one network namespace (the bridge's API listens on
+`127.0.0.1` only) and one volume at `/app/whatsapp-bridge/store`: the default
+command starts the bridge, and
+`/app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py`
+starts the server.
 
 > **Security:** `WHATSAPP_MCP_HOST` defaults to `127.0.0.1`, so the HTTP/SSE
 > server is reachable only from the local machine. The server has no built-in

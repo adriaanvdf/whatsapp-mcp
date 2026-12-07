@@ -5,11 +5,13 @@ import tempfile
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
 
 import media_preview
 import transcription
-from mcp_config import resolve_host, resolve_port, resolve_transport
+from http_auth import ConsumerAuthMiddleware, load_consumers
+from mcp_config import check_network_auth, resolve_allowed_hosts, resolve_host, resolve_port, resolve_transport
 from parent_watchdog import install_stdio_parent_watchdog
 from whatsapp import (
     MESSAGES_DB_PATH,
@@ -608,12 +610,16 @@ if __name__ == "__main__":
 
     # Resolve the transport first: host/port are only used (and validated) for the
     # network transports, so a bad WHATSAPP_MCP_PORT can't break a stdio launch.
-    # The localhost default keeps a remote server unreachable until explicitly opened up.
+    # The localhost default keeps a remote server unreachable until explicitly opened up,
+    # and off loopback the server starts only with token checks (http_auth.py).
+    consumers = {}
     try:
         transport = resolve_transport(os.getenv("WHATSAPP_MCP_TRANSPORT"))
         if transport != "stdio":
             mcp.settings.host = resolve_host(os.getenv("WHATSAPP_MCP_HOST"))
             mcp.settings.port = resolve_port(os.getenv("WHATSAPP_MCP_PORT"))
+            consumers = load_consumers(os.getenv("WHATSAPP_MCP_CONSUMERS"))
+            check_network_auth(transport, mcp.settings.host, consumers)
             # stdout is reserved for the protocol on stdio; log startup to stderr.
             print(
                 f"WhatsApp MCP server listening on {mcp.settings.host}:{mcp.settings.port} via {transport}",
@@ -624,4 +630,14 @@ if __name__ == "__main__":
 
     if transport == "stdio":
         install_stdio_parent_watchdog("WHATSAPP_PARENT_WATCHDOG_S", parent_pid=parent_pid)
-    mcp.run(transport=transport)
+    if consumers:
+        import uvicorn
+
+        mcp.settings.transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=resolve_allowed_hosts(os.getenv("WHATSAPP_MCP_ALLOWED_HOSTS")),
+        )
+        app = ConsumerAuthMiddleware(mcp.streamable_http_app(), consumers)
+        uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port, log_level="warning")
+    else:
+        mcp.run(transport=transport)

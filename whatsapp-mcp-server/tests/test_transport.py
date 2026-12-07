@@ -2,7 +2,7 @@
 
 import pytest
 
-from mcp_config import resolve_host, resolve_port, resolve_transport
+from mcp_config import check_network_auth, resolve_allowed_hosts, resolve_host, resolve_port, resolve_transport
 
 
 class TestResolveTransport:
@@ -76,3 +76,29 @@ class TestResolvePort:
         for value in ("0", "-1", "65536"):
             with pytest.raises(ValueError, match="Invalid WHATSAPP_MCP_PORT"):
                 resolve_port(value)
+
+
+class TestCheckNetworkAuth:
+    """Tests for check_network_auth()."""
+
+    def test_stdio_needs_nothing(self):
+        check_network_auth("stdio", "0.0.0.0", {})
+
+    def test_loopback_without_consumers_is_allowed(self):
+        check_network_auth("streamable-http", "127.0.0.1", {})
+
+    def test_off_loopback_without_consumers_is_refused(self):
+        with pytest.raises(ValueError, match="WHATSAPP_MCP_CONSUMERS"):
+            check_network_auth("streamable-http", "0.0.0.0", {})
+
+    def test_off_loopback_with_consumers_is_allowed(self):
+        check_network_auth("streamable-http", "0.0.0.0", {"x": {}})
+
+    def test_consumers_on_sse_are_refused(self):
+        with pytest.raises(ValueError, match="TRANSPORT=http"):
+            check_network_auth("sse", "0.0.0.0", {"x": {}})
+
+
+def test_allowed_hosts_keep_loopback():
+    assert resolve_allowed_hosts(" whatsapp:8000 , ") == ["whatsapp:8000", "127.0.0.1:*", "localhost:*", "[::1]:*"]
+    assert resolve_allowed_hosts(None) == ["127.0.0.1:*", "localhost:*", "[::1]:*"]
