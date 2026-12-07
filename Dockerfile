@@ -1,16 +1,16 @@
-# One image for both processes: the Go bridge and the Python MCP server.
-# Run them as two containers that share one network namespace and one store
-# volume, because the bridge's REST API listens on 127.0.0.1 only:
+# One image for both processes: the Go bridge and the Python MCP server. The
+# bridge's REST API listens on 127.0.0.1 only, so both run in one container:
 #
-#   bridge:  (default command) working dir /app/whatsapp-bridge, store at ./store
-#   server:  /app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py
+#   /app/run-all.sh   starts both; when either exits the container exits, so a
+#                     restart policy restarts them together
+#   (default command) the bridge alone, for pairing or a stdio setup
 #
 # The server finds the bridge's databases and its .bridge-token through the
-# default ../whatsapp-bridge/store path, so the same layout needs no settings.
-# Off loopback the server refuses to start without WHATSAPP_MCP_CONSUMERS
-# (see whatsapp-mcp-server/http_auth.py). No audio tools: ffmpeg is not installed.
-# With a read-only root, mount a tmpfs at /tmp in both containers: media previews
-# and transcription need a temporary directory.
+# default ../whatsapp-bridge/store path, so the layout needs no settings. Mount
+# the store volume at /app/whatsapp-bridge/store. Off loopback the server
+# refuses to start without WHATSAPP_MCP_CONSUMERS (whatsapp-mcp-server/http_auth.py).
+# With a read-only root, mount a tmpfs at /tmp: media previews and transcription
+# need a temporary directory. No audio tools: ffmpeg is not installed.
 
 FROM golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS bridge
 WORKDIR /src
@@ -34,6 +34,7 @@ FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1
 RUN groupadd -g 10001 whatsapp && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin whatsapp
 COPY --from=server /app/whatsapp-mcp-server /app/whatsapp-mcp-server
 COPY --from=bridge /out/whatsapp-bridge /app/whatsapp-bridge/whatsapp-bridge
+COPY run-all.sh /app/run-all.sh
 RUN install -d -o 10001 -g 10001 -m 700 /app/whatsapp-bridge/store && install -d -m 755 /app/outbox
 # send_file may only read from here; an empty, root-owned folder in the image means no local file can be sent,
 # and a read-only root needs no writable ~/.local/share/whatsapp-mcp/outbox.

@@ -525,15 +525,13 @@ printf %s "$TOKEN" | shasum -a 256   # the key for this token's entry
 WHATSAPP_MCP_CONSUMERS='{"<digest>": {"label": "reader", "tools": ["list_chats", "list_messages"]}}'
 ```
 
-**Container.** The root `Dockerfile` builds one image for both processes. Run
-it as two containers sharing one network namespace (the bridge's API listens on
-`127.0.0.1` only) and one volume at `/app/whatsapp-bridge/store`: the default
-command starts the bridge, and
-`/app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py`
-starts the server.
-With a read-only root, mount a tmpfs at `/tmp` in both: media previews and
-transcription need a temporary directory. With tokens set, the server runs
-stateless, so no session outlives a request.
+**Container.** The root `Dockerfile` builds one image for both processes.
+`/app/run-all.sh` runs the bridge and the server in one container, since the
+bridge's API listens on `127.0.0.1` only; when either exits, the container
+exits, so a restart policy restarts both. Mount the store volume at
+`/app/whatsapp-bridge/store`. With a read-only root, mount a tmpfs at `/tmp`:
+media previews and transcription need a temporary directory. With tokens set,
+the server runs stateless, so no session outlives a request.
 
 > **Security:** `WHATSAPP_MCP_HOST` defaults to `127.0.0.1`, so the HTTP/SSE
 > server is reachable only from the local machine. The server has no built-in
