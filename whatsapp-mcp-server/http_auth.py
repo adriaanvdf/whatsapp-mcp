@@ -32,7 +32,7 @@ def load_consumers(value: str | None) -> dict[str, dict]:
         raise ValueError("WHATSAPP_MCP_CONSUMERS must be a non-empty JSON object")
     consumers = {}
     for digest, entry in data.items():
-        if not isinstance(digest, str) or not _DIGEST.match(digest):
+        if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
             raise ValueError("WHATSAPP_MCP_CONSUMERS keys must be lowercase SHA-256 hex digests")
         if not isinstance(entry, dict):
             raise ValueError(f"WHATSAPP_MCP_CONSUMERS entry {digest[:8]}… must be an object")
@@ -60,12 +60,29 @@ def find_consumer(consumers: dict[str, dict], authorization: str | None) -> dict
     return found
 
 
+class UncheckableBodyError(ValueError):
+    """A body this check cannot read the same way the server would."""
+
+
+def _no_duplicate_keys(pairs):
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise UncheckableBodyError("duplicate key")
+    return dict(pairs)
+
+
 def refused_tool(body: bytes, allowed: frozenset) -> str | None:
-    """Name the first tools/call in a JSON-RPC body (single or batch) outside `allowed`."""
+    """Name the first tools/call in a JSON-RPC body (single or batch) outside `allowed`.
+
+    Raises UncheckableBodyError when the body is not a JSON object or array, or has a duplicate key anywhere, so a body
+    the server's own parser might read differently is refused rather than passed through unchecked.
+    """
     try:
-        message = json.loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None  # not JSON-RPC: the server rejects it without calling a tool
+        message = json.loads(body, object_pairs_hook=_no_duplicate_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+        raise UncheckableBodyError(type(error).__name__) from None
+    if not isinstance(message, (dict, list)):
+        raise UncheckableBodyError("not a JSON object or array")
     for item in message if isinstance(message, list) else [message]:
         if isinstance(item, dict) and item.get("method") == "tools/call":
             params = item.get("params")
@@ -108,7 +125,11 @@ class ConsumerAuthMiddleware:
             if len(body) > MAX_BODY_BYTES:
                 await _reply(send, 413, "request body too large")
                 return
-        tool = refused_tool(body, consumer["tools"])
+        try:
+            tool = refused_tool(body, consumer["tools"])
+        except UncheckableBodyError:
+            await _reply(send, 400, "request body must be a JSON-RPC object or array without duplicate keys")
+            return
         if tool is not None:
             await _reply(send, 403, f"tool {tool} is not allowed for {consumer['label']}")
             return

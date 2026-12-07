@@ -10,6 +10,8 @@ stop() { kill -TERM $(jobs -p) 2>/dev/null; wait; exit 143; }
 trap stop TERM INT
 wait -n
 status=$?
+# Neither process should stop on its own: a clean exit still counts as a failure, so any restart policy restarts both.
+[ "$status" -eq 0 ] && status=1
 kill -TERM $(jobs -p) 2>/dev/null
 wait
 exit "$status"

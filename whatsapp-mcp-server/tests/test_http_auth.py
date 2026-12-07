@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from http_auth import ConsumerAuthMiddleware, find_consumer, load_consumers, refused_tool
+from http_auth import ConsumerAuthMiddleware, UncheckableBodyError, find_consumer, load_consumers, refused_tool
 
 READ = "read-token-0123456789abcdef0123456789"
 SEND = "send-token-0123456789abcdef0123456789"
@@ -45,6 +45,7 @@ class TestLoadConsumers:
             json.dumps({_digest(READ): {"label": "x", "tools": []}}),
             json.dumps({_digest(READ): {"label": "x", "tools": "list_chats"}}),
             json.dumps({_digest(READ): ["x"]}),
+            json.dumps({_digest(READ) + "\n": {"label": "x", "tools": ["a"]}}),
         ],
     )
     def test_rejects_malformed(self, value):
@@ -83,6 +84,22 @@ class TestRefusedTool:
     def test_refuses_inside_batch(self):
         body = json.dumps([self._call("list_chats"), self._call("send_message")]).encode()
         assert refused_tool(body, self.allowed) == "send_message"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            b"not json",
+            b"\xff\xfe",
+            b"42",
+            b'"tools/call"',
+            b'{"method": "tools/list", "method": "tools/call", "params": {"name": "send_message"}}',
+            b'{"method": "tools/call", "params": {"name": "list_chats", "name": "send_message"}}',
+            b"[" * 100000 + b"]" * 100000,
+        ],
+    )
+    def test_uncheckable_body_raises(self, body):
+        with pytest.raises(UncheckableBodyError):
+            refused_tool(body, self.allowed)
 
     def test_refuses_call_without_name(self):
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {}}).encode()
@@ -139,6 +156,11 @@ class TestMiddleware:
     def test_get_with_token_passes(self):
         status, _ = _run(self._mw(), method="GET", headers=self._auth(READ))
         assert status == 200
+
+    def test_duplicate_keys_are_400_and_never_forwarded(self):
+        body = b'{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_chats", "name": "send_message"}}'
+        status, seen = _run(self._mw(), headers=self._auth(READ), body=body)
+        assert (status, seen) == (400, None)
 
     def test_lowercase_post_is_still_checked(self):
         call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "send_message"}}

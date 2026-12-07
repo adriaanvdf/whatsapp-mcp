@@ -534,10 +534,12 @@ media previews and transcription need a temporary directory. With tokens set,
 the server runs stateless, so no session outlives a request.
 
 > **Security:** `WHATSAPP_MCP_HOST` defaults to `127.0.0.1`, so the HTTP/SSE
-> server is reachable only from the local machine. The server has no built-in
-> authentication, and the underlying bridge can read and send WhatsApp messages
-> on your account. Only bind to a non-loopback address (e.g. `0.0.0.0`) if you
-> place an authenticating reverse proxy or tunnel in front of it.
+> server is reachable only from the local machine, with no authentication. The
+> bridge behind it can read and send WhatsApp messages on your account. Off
+> loopback the server starts only on the `http` transport with
+> `WHATSAPP_MCP_CONSUMERS` set, and then needs a known bearer token on every
+> request; `sse` off loopback is refused. Requests also need a `Host` listed in
+> `WHATSAPP_MCP_ALLOWED_HOSTS`, so set it to the name callers use.
 
 ### Bridge authentication and media paths
 
