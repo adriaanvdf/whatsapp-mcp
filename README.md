@@ -531,6 +531,9 @@ it as two containers sharing one network namespace (the bridge's API listens on
 command starts the bridge, and
 `/app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py`
 starts the server.
+With a read-only root, mount a tmpfs at `/tmp` in both: media previews and
+transcription need a temporary directory. With tokens set, the server runs
+stateless, so no session outlives a request.
 
 > **Security:** `WHATSAPP_MCP_HOST` defaults to `127.0.0.1`, so the HTTP/SSE
 > server is reachable only from the local machine. The server has no built-in

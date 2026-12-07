@@ -82,7 +82,7 @@ jobs:
             /app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py 2>&1)
           code=$?
           echo "$out"
-          [ "$code" -ne 0 ] && echo "$out" | grep -q WHATSAPP_MCP_CONSUMERS
+          [ "$code" -ne 0 ] && echo "$out" | grep -q 'is off loopback'
 
   python-test:
     name: Python Tests

@@ -9,6 +9,8 @@
 # default ../whatsapp-bridge/store path, so the same layout needs no settings.
 # Off loopback the server refuses to start without WHATSAPP_MCP_CONSUMERS
 # (see whatsapp-mcp-server/http_auth.py). No audio tools: ffmpeg is not installed.
+# With a read-only root, mount a tmpfs at /tmp in both containers: media previews
+# and transcription need a temporary directory.
 
 FROM golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS bridge
 WORKDIR /src

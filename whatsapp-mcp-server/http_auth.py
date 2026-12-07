@@ -92,7 +92,9 @@ class ConsumerAuthMiddleware:
         if consumer is None:
             await _reply(send, 401, "missing or unknown bearer token")
             return
-        if scope.get("method") != "POST":
+        # Only methods that carry no JSON-RPC call skip the body check; any other method string, whatever its case,
+        # is checked rather than trusting the server to refuse it.
+        if str(scope.get("method", "")).upper() in ("GET", "DELETE", "HEAD", "OPTIONS"):
             await self.app(scope, receive, send)
             return
         body = b""

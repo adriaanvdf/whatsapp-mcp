@@ -633,6 +633,8 @@ if __name__ == "__main__":
     if consumers:
         import uvicorn
 
+        # Stateless: no session id outlives a request, so one token cannot resume or end another token's session.
+        mcp.settings.stateless_http = True
         mcp.settings.transport_security = TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=resolve_allowed_hosts(os.getenv("WHATSAPP_MCP_ALLOWED_HOSTS")),

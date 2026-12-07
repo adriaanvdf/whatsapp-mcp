@@ -139,3 +139,8 @@ class TestMiddleware:
     def test_get_with_token_passes(self):
         status, _ = _run(self._mw(), method="GET", headers=self._auth(READ))
         assert status == 200
+
+    def test_lowercase_post_is_still_checked(self):
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "send_message"}}
+        status, seen = _run(self._mw(), method="post", headers=self._auth(READ), body=json.dumps(call).encode())
+        assert (status, seen) == (403, None)
