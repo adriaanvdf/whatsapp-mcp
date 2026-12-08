@@ -68,6 +68,22 @@ jobs:
           cd whatsapp-bridge
           go build -v ./...
 
+  image-build:
+    name: Container Image Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -t whatsapp-mcp:ci .
+      - name: Server refuses a network host without tokens
+        run: |
+          set +e
+          out=$(docker run --rm -e WHATSAPP_MCP_TRANSPORT=http -e WHATSAPP_MCP_HOST=0.0.0.0 whatsapp-mcp:ci \
+            /app/whatsapp-mcp-server/.venv/bin/python /app/whatsapp-mcp-server/main.py 2>&1)
+          code=$?
+          echo "$out"
+          [ "$code" -ne 0 ] && echo "$out" | grep -q 'is off loopback'
+
   python-test:
     name: Python Tests
     runs-on: ubuntu-latest

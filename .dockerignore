@@ -1,0 +1,8 @@
+# Never send a paired session, databases or a token into a build.
+**/store
+**/*.db
+**/*.db-*
+**/.bridge-token
+**/.venv
+**/__pycache__
+.git

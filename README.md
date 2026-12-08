@@ -493,6 +493,8 @@ Copy `.env.example` to `.env` and configure as needed:
 | `WHATSAPP_MCP_TRANSPORT` | `stdio`                                | MCP transport to serve clients: `stdio`, `http`, or `sse` |
 | `WHATSAPP_MCP_HOST`    | `127.0.0.1`                              | Bind address for the `http`/`sse` transports |
 | `WHATSAPP_MCP_PORT`    | `8000`                                   | Port for the `http`/`sse` transports |
+| `WHATSAPP_MCP_CONSUMERS` | unset | JSON map of SHA-256 token digests to `{"label", "tools"}`; required off loopback, `http` only |
+| `WHATSAPP_MCP_ALLOWED_HOSTS` | unset | Comma-separated `Host` values the `http` transport accepts besides loopback, e.g. `whatsapp:8000` |
 | `WHATSAPP_PARENT_WATCHDOG_S` | `30`                              | Stdio parent-liveness poll interval (seconds); exits on parent reparent only |
 
 ### MCP transport (stdio vs http/sse)
@@ -512,11 +514,32 @@ WHATSAPP_MCP_TRANSPORT=sse uv run main.py
 `http` is an alias for the spec's `streamable-http` transport and is the
 recommended choice for remote connections; `sse` is kept for older clients.
 
+**Tokens off loopback.** With `WHATSAPP_MCP_HOST` off loopback the server
+refuses to start unless `WHATSAPP_MCP_CONSUMERS` is set. Each entry maps the
+SHA-256 hex digest of one bearer token to a label and the tools that token may
+call; a request without a known `Authorization: Bearer` token gets 401, and a
+`tools/call` outside the token's list gets 403. Only digests are configured:
+
+```bash
+printf %s "$TOKEN" | shasum -a 256   # the key for this token's entry
+WHATSAPP_MCP_CONSUMERS='{"<digest>": {"label": "reader", "tools": ["list_chats", "list_messages"]}}'
+```
+
+**Container.** The root `Dockerfile` builds one image for both processes.
+`/app/run-all.sh` runs the bridge and the server in one container, since the
+bridge's API listens on `127.0.0.1` only; when either exits, the container
+exits, so a restart policy restarts both. Mount the store volume at
+`/app/whatsapp-bridge/store`. With a read-only root, mount a tmpfs at `/tmp`:
+media previews and transcription need a temporary directory. With tokens set,
+the server runs stateless, so no session outlives a request.
+
 > **Security:** `WHATSAPP_MCP_HOST` defaults to `127.0.0.1`, so the HTTP/SSE
-> server is reachable only from the local machine. The server has no built-in
-> authentication, and the underlying bridge can read and send WhatsApp messages
-> on your account. Only bind to a non-loopback address (e.g. `0.0.0.0`) if you
-> place an authenticating reverse proxy or tunnel in front of it.
+> server is reachable only from the local machine, with no authentication. The
+> bridge behind it can read and send WhatsApp messages on your account. Off
+> loopback the server starts only on the `http` transport with
+> `WHATSAPP_MCP_CONSUMERS` set, and then needs a known bearer token on every
+> request; `sse` off loopback is refused. Requests also need a `Host` listed in
+> `WHATSAPP_MCP_ALLOWED_HOSTS`, so set it to the name callers use.
 
 ### Bridge authentication and media paths
 

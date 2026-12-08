@@ -51,3 +51,29 @@ def resolve_port(value: str | None) -> int:
     if not 1 <= port <= 65535:
         raise ValueError(f"Invalid WHATSAPP_MCP_PORT={value!r}; must be between 1 and 65535") from None
     return port
+
+
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def check_network_auth(transport: str, host: str, consumers: dict) -> None:
+    """Refuse a network transport off loopback without WHATSAPP_MCP_CONSUMERS.
+
+    Token checks exist only on streamable-http, so consumers with any other
+    network transport are refused too. Raises ValueError.
+    """
+    if transport == "stdio":
+        return
+    if consumers and transport != "streamable-http":
+        raise ValueError("WHATSAPP_MCP_CONSUMERS needs WHATSAPP_MCP_TRANSPORT=http")
+    if not consumers and host not in LOOPBACK_HOSTS:
+        raise ValueError(f"WHATSAPP_MCP_HOST={host!r} is off loopback; set WHATSAPP_MCP_CONSUMERS to require tokens")
+
+
+def resolve_allowed_hosts(value: str | None) -> list[str]:
+    """Parse WHATSAPP_MCP_ALLOWED_HOSTS (comma-separated Host values) for DNS-rebinding protection.
+
+    Loopback hosts are always allowed, for a health check from inside the container.
+    """
+    extra = [h.strip() for h in (value or "").split(",") if h.strip()]
+    return [*extra, "127.0.0.1:*", "localhost:*", "[::1]:*"]
